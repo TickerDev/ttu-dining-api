@@ -12,7 +12,7 @@ export default {
     return handler.fetch(request, bindings, ctx);
   },
   async scheduled(controller, bindings) {
-    const result = await refreshWorkerDiningData(bindings.DINING_CACHE);
+    const result = await refreshWorkerDiningData(bindings.DINING_CACHE, undefined, bindings.DINING_DATA);
     console.info({ event: 'dining_refresh', ...result });
   }
 };

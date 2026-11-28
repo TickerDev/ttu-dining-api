@@ -13,9 +13,17 @@ npx wrangler deploy --dry-run
 npx wrangler deploy
 ```
 
-[wrangler.jsonc](wrangler.jsonc) defines the Worker, the `DINING_CACHE` KV binding, and a 30-minute Cron Trigger. Wrangler provisions the namespace on first deployment if the binding has no ID. Keep one scheduled collector per namespace.
+[wrangler.jsonc](wrangler.jsonc) defines the Worker, the `DINING_CACHE` KV binding, the `DINING_DATA` R2 binding, and a 30-minute Cron Trigger. Wrangler provisions the namespace on first deployment if the binding has no ID. Keep one scheduled collector per namespace.
 
 The Cron Trigger collects the data and stores the validated snapshot in KV. API requests read KV and compute availability at request time. A failed source keeps its previous validated data, and a missed refresh leaves the snapshot available with a stale flag once it is more than 65 minutes old. Until the first successful collection reaches KV, the dining endpoints return `502` and `/health` continues to report process liveness. Worker logs record the source issues for each completed refresh.
+
+### Private nutrition snapshot
+
+Keep Public Development URL and public custom domains disabled on the `ttu-dining-data` bucket. The Worker reads the fixed `data.json` key through its authenticated R2 binding during refresh. The binding works with a private bucket in the same Cloudflare account.
+
+Public location responses can include `menuNutrition` on an existing published menu row when an active entry has an unambiguous name match in a mapped location category. The response contains seven calculated nutrient values only. No raw export route, storage URL, internal IDs, modifier configuration, or private allergen and ingredient data is published. The optional field is absent when a match is unavailable. Standalone Node.js continues to use the published TTU data.
+
+The refresh logs a status and count without raw records. If R2 is unavailable, the scheduled refresh still publishes the TTU locations, schedules, and menus. The local `holy/` copy is Git-ignored and is outside the Worker bundle.
 
 ## Run on Node.js
 
@@ -102,6 +110,7 @@ type MenuItem = {
   priceUnit: string | null; days: Weekday[] | null; rotation: string | null
   availabilityText: string | null
   allergens: string | null; dietary: Dietary; ingredients: string | null
+  menuNutrition?: Record<Nutrient, number | null>
   nutritionMatches: { url: string; itemId: string; rotation: string | null }[] | null
 }
 type Nutrient = "calories" | "fat" | "carbs" | "fiber" | "protein" | "sodium" | "sugar"

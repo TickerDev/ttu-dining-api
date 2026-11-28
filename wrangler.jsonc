@@ -5,6 +5,7 @@
   "compatibility_date": "2026-11-27",
   "upload_source_maps": true,
   "observability": { "enabled": true },
+  "r2_buckets": [{ "binding": "DINING_DATA", "bucket_name": "ttu-dining-data" }],
   "kv_namespaces": [{ "binding": "DINING_CACHE" }],
   "triggers": { "crons": ["*/30 * * * *"] }
 }
