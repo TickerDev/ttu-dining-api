@@ -1,4 +1,5 @@
 import { cells, clean, document, key, requireStructure, sourceOf } from './lib/html.mjs';
+import { foodName, selectNutrition } from './lib/nutrition-matching.mjs';
 import { blankDietary } from './lib/menu.mjs';
 
 export const nutrientFields = {
@@ -55,19 +56,34 @@ export function parseNutrition(page) {
   return { ...sourceOf(page), source: page.url, updatedAt: page.retrievedAt, title, count: items.length, items };
 }
 
+function nutritionCandidates(documents) {
+  return documents.flatMap(document => document.items.map(record => ({
+    ...record, normalized: foodName(record.name),
+    link: { url: document.url, itemId: record.id, rotation: record.rotation },
+  })));
+}
+
+export function matchNutritionItem(item, documents) {
+  return matchItem(item, nutritionCandidates(documents));
+}
+
+function matchItem(item, candidates) {
+  // Keep legacy references intact, including multiple published choices.
+  const existing = (item.nutritionMatches ?? candidates
+    .filter(record => key(record.name) === key(item.name) &&
+      (!item.rotation || !record.rotation || key(item.rotation) === key(record.rotation)))
+    .map(record => record.link));
+  if (existing.length) return { links: existing, reason: 'existing-link' };
+  const result = selectNutrition(item, candidates);
+  return result.match ? {
+    links: [{ ...result.match.link, method: result.method, confidence: result.confidence }],
+    reason: result.method,
+  } : { links: null, reason: result.reason };
+}
+
 export function matchNutrition(menu, documents) {
-  const byName = new Map();
-  for (const document of documents) {
-    for (const item of document.items) {
-      const name = key(item.name);
-      if (!byName.has(name)) byName.set(name, []);
-      byName.get(name).push({ url: document.url, itemId: item.id, rotation: item.rotation });
-    }
-  }
-  return { ...menu, items: menu.items.map(item => {
-    const candidates = (byName.get(key(item.name)) ?? []).filter(record =>
-      !item.rotation || !record.rotation || key(item.rotation) === key(record.rotation));
-    // Several published recipes for a name can carry different quantities.
-    return { ...item, nutritionMatches: candidates.length ? candidates : null };
-  }) };
+  const candidates = nutritionCandidates(documents);
+  return { ...menu, items: menu.items.map(item => ({
+    ...item, nutritionMatches: matchItem(item, candidates).links,
+  })) };
 }

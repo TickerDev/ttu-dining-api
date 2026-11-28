@@ -22,6 +22,7 @@ test('R2 enrichment publishes only allowlisted numbers on uniquely matched publi
     { id: 'the-commons-talkington-hall', menus: [{ items: [{ name: 'Egg & Cheese' }] }] },
   ] };
   const bucket = { get: async key => {
+    if (key === 'matching-overrides.json') return null;
     assert.equal(key, 'data.json');
     return { size: JSON.stringify(data).length, json: async () => data };
   } };

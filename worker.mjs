@@ -2,9 +2,20 @@ import { createServer } from 'node:http';
 import { httpServerHandler } from 'cloudflare:node';
 import { env } from 'cloudflare:workers';
 import { createApp } from './lib/app.mjs';
-import { getWorkerDiningData, refreshWorkerDiningData } from './lib/worker-store.mjs';
+import { createWorkerCatalogLoader, getWorkerDiningData, refreshWorkerDiningData } from './lib/worker-store.mjs';
 
-const app = createApp({ getDiningData: () => getWorkerDiningData(env.DINING_CACHE) });
+const getWorkerCatalog = createWorkerCatalogLoader();
+
+const app = createApp({
+  getDiningData: () => getWorkerDiningData(env.DINING_CACHE, Date.now(), env.DINING_NUTRITION_AUTHORIZED === 'true'),
+  isCatalogAuthorized: () => env.DINING_NUTRITION_AUTHORIZED === 'true',
+  getCatalogData: () => getWorkerCatalog(
+    env.DINING_CACHE,
+    env.DINING_DATA,
+    Date.now(),
+    env.DINING_NUTRITION_AUTHORIZED === 'true'
+  ),
+});
 const handler = httpServerHandler(createServer(app));
 
 export default {
@@ -12,7 +23,8 @@ export default {
     return handler.fetch(request, bindings, ctx);
   },
   async scheduled(controller, bindings) {
-    const result = await refreshWorkerDiningData(bindings.DINING_CACHE, undefined, bindings.DINING_DATA);
+    const bucket = bindings.DINING_NUTRITION_AUTHORIZED === 'true' ? bindings.DINING_DATA : undefined;
+    const result = await refreshWorkerDiningData(bindings.DINING_CACHE, undefined, bucket);
     console.info({ event: 'dining_refresh', ...result });
   }
 };
